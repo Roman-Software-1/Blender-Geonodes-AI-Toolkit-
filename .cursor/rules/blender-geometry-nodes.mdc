@@ -1,0 +1,48 @@
+---
+description: Blender Geometry Nodes procedural scripting — conventions, version traps, and library workflow for this context pack.
+globs:
+  - "**/*.py"
+alwaysApply: false
+---
+
+# Blender Geometry Nodes — Project Rules
+
+When the task involves Blender, Geometry Nodes, or `bpy` scripting, follow this context pack. Prefer loading the smallest sufficient set of files (see `00_START_HERE.md`).
+
+## Always load
+- `@11_COMPACT_CONTEXT_PACK.md` — the whole system in one screen.
+- `@reusable_components/reusable_function_reference.md` — helper API.
+- `@reusable_components/reusable_node_group_reference.md` — available node groups.
+- `@10_COMMON_FAILURE_MODES.md` — mistakes to avoid.
+
+Load on demand: `@04_BLENDER_PYTHON_NODE_TREE_GUIDE.md` (API detail/debugging), `@05_NODE_GROUP_ARCHITECTURE_GUIDE.md` (architecture), `@06_PROCEDURAL_MODELING_PATTERNS.md` (recipes), `@07_ASSET_BASED_WORKFLOW.md` (assets), `@09_CLAUDE_SCRIPTING_WORKFLOW.md` (workflow), `@12_PROMPT_LIBRARY.md` (prompts), `@references/version_notes.md` and `@references/node_reference_summary.md` (verification).
+
+## Non-negotiable conventions
+- **Anchor Blender 4.5 LTS; handle 5.0+.** Put a version guard near the top: `IS_5 = bpy.app.version >= (5, 0, 0)`.
+- **Sockets (4.0+):** create with `node_tree.interface.new_socket(name, in_out, socket_type)`. NEVER `node_group.inputs/outputs.new(...)`. `socket_type` is a BASE type; set subtype after (`sock.subtype = 'DISTANCE'`).
+- **Modifier values (5.0 split):** set via `set_modifier_input()` / the version branch — `mod.properties.inputs[id].value` on 5.0+, `mod[id]` on 4.x. Read identifiers at runtime; don't hardcode `Socket_2`.
+- **Verified identifiers only** (see `node_reference_summary.md`). Notable: `GeometryNodeTransform` (not "TransformGeometry"); `ShaderNodeCombineXYZ` (there is no `FunctionNodeCombineXYZ`); Mesh Cube outputs `"Mesh"`.
+- **Links:** `tree.links.new(output_socket, input_socket)` — output first.
+- **Idempotent always:** get-or-create every datablock; `clear_node_group` before rebuild. Reruns must never produce `.001`.
+- **Architecture:** nested reusable groups, not one flat tree. Atomic parts at the bottom, assemblies above, top group nests instances + Join.
+- **Expose every tunable parameter** on the top group, organized into panels.
+- **Instance repeated parts;** realize only when strictly required.
+- **Structure procedural, detail/hardware instanced** via Object/Collection Info; real-world metres, applied transforms, correct origins.
+- **Name + lay out** groups/objects/materials/nodes; cluster with frames.
+- Use the helper library and node-group builders from `reusable_components/` rather than raw `bpy` calls or re-created primitives.
+
+## Default workflow
+Plan briefly → write ONE runnable, idempotent, version-guarded script → I paste it into Blender's Text Editor and run it (Alt+P) → I report tracebacks/screenshots → you patch. Use Blender MCP (`ahujasid/blender-mcp`) for inspection only (`get_scene_info`, `get_object_info`, `get_viewport_screenshot`) — never to build the node tree.
+
+## Library updates require my explicit approval (do NOT edit silently)
+The files in `reusable_components/` are the source-of-truth library. Before adding to or modifying ANY of them (`geometry_nodes_node_group_library.py`, `blender_python_helpers.py`, or their reference docs), you MUST:
+
+1. **Stop and propose.** Do not edit the library files yet.
+2. **State exactly what you'd push:** the component name (e.g. `make_pegboard_group`), the target file, a one-line purpose, its exposed inputs/outputs, and which atomic groups/helpers it reuses.
+3. **Show the diff or the full function** you intend to add, plus the reference-doc entry you'd write.
+4. **Explain why** it belongs in the library (reused? independently meaningful? worth promoting?).
+5. **Ask for explicit permission** and WAIT. Only proceed after I confirm (e.g. "yes, push it"). If I say no or don't respond, leave the library untouched.
+
+When I approve, follow `@reusable_components/modification_guide.md`: add the builder in the existing style, reuse atomics, document it in the matching reference file, keep it idempotent and version-correct, and confirm the Python still parses. Never duplicate part logic — factor shared clumps into their own sub-group.
+
+One-off components inside a working script are fine without approval; the approval gate applies only to writing into the `reusable_components/` library.
